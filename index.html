@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>acceptance</title>
+  <style>
+    :root{
+      --bg:#ffffff; --accent:#15803d; --text:#0f172a;
+      --muted:#64748b; --trans:240ms;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial}
+    body{
+      background:linear-gradient(180deg,#fbfdff,#f3f7fb);
+      color:var(--text);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+    }
+    .container{width:100%;max-width:760px; text-align:center}
+    /* removed card background, padding and shadow so content sits directly on page */
+    .card{
+      background:transparent;
+      padding:0;
+      border-radius:0;
+      box-shadow:none;
+      text-align:center;
+    }
+    .hero-img{max-width:260px;border-radius:8px;display:block;margin:0 auto 18px;object-fit:cover}
+    h1{font-size:30px;margin:0 0 12px}
+    .muted{color:var(--muted);font-size:14px;margin-bottom:14px}
+    .btn{display:inline-block;padding:12px 20px;border-radius:10px;background:var(--accent);color:white;border:0;font-size:16px;cursor:pointer;transition:transform var(--trans) ease, box-shadow var(--trans)}
+    .btn:active{transform:scale(.98)}
+    /* final overlay: present but final-card simplified (no box) */
+    .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;pointer-events:none;opacity:0;transition:opacity var(--trans)}
+    .overlay.show{opacity:1;pointer-events:auto}
+    .final-card{
+      background:transparent; /* removed boxed look */
+      padding:8px 12px;
+      border-radius:0;
+      box-shadow:none;
+      max-width:760px;
+      width:100%;
+      text-align:center;
+    }
+    .final-card h2{font-size:28px;margin:6px 0}
+    .small-cta{margin-top:18px}
+    .ghost{background:#e6eef0;color:#083344;border:0;padding:10px 14px;border-radius:10px;cursor:pointer}
+    @media (max-width:520px){
+      h1{font-size:22px}
+      .hero-img{max-width:200px}
+    }
+
+    /* confetti canvas sits on top */
+    #confettiCanvas { position: fixed; left:0; top:0; width:100%; height:100%; pointer-events:none; z-index:9999; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card" id="firstView" aria-hidden="false">
+      <img id="heroImgFirst" class="hero-img" src="" alt="" style="display:none" />
+      <h1 id="mainHeading">Placeholder heading</h1>
+      <div class="muted" id="subText"></div>
+      <button id="growBtn" class="btn" aria-pressed="false">Click</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="finalOverlay" aria-hidden="true">
+    <div class="final-card" role="dialog" aria-modal="true">
+      <img id="heroImgFinal" class="hero-img" src="" alt="" style="display:none" />
+      <h2 id="finalHeading">Final text</h2>
+      <div class="small-cta">
+        <button id="restartBtn" class="ghost" title="Return (owner only)">Back</button>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="confettiCanvas" style="display:none"></canvas>
+
+  <script>
+    /* ====== CONFIG: edit these values before hosting ======
+       Edit only inside CONFIG. Recipients cannot change these via the page.
+    */
+    const CONFIG = {
+      pageTitle: 'acceptance',                 // browser tab title
+      firstHeading: 'Do you want to see my awesome response??????',
+      firstSubtext: 'stupid question I already know!',
+      buttonLabels: [
+        'Yes, I love you',
+        'Are you sure?????',
+        'Are you reallllllllly sure????????',
+        'Reallllllllllllllllllyyyyyyyyyyyyyyyyyyyyyy????????????',
+        'If you say so!'
+      ],
+      // 1-based index of the click that should be extra-large (e.g., 4 = the fourth click)
+      specialBigClick: 4,
+      // scale to use for the special click (absolute multiplier, e.g., 1.6)
+      specialBigScale: 1.6,
+      // default per-click scale multiplier (applied for other clicks)
+      perClickScaleStep: 0.08,
+      // number of clicks required to show final screen; 0 = use buttonLabels.length
+      totalClicksToReveal: 0,
+      finalHeading: "Of course I will!!!!!!!!!",
+      // Put direct image/GIF URLs here (or leave empty).
+      imageUrlFirst: 'https://tse1.mm.bing.net/th/id/OIP.PbpnbHmpHAS27HAfgIpKCAHaHA?pid=Api&P=0&h=180',   // image shown on first view
+      imageUrlFinal: 'https://tse3.mm.bing.net/th/id/OIP.0vj9MASVagROdiZroJbWIgHaHa?pid=Api&P=0&h=180',   // image shown on final view
+      // whether final view shows a Back button (recommended false for recipients)
+      showRestart: false,
+      // confetti options (tweak if you like)
+      confettiCount: 120,
+      confettiDuration: 3000
+    };
+    /* ===================================================== */
+
+    // Apply page title
+    document.title = CONFIG.pageTitle || document.title;
+
+    // Elements
+    const mainHeading = document.getElementById('mainHeading');
+    const subText = document.getElementById('subText');
+    const heroImgFirst = document.getElementById('heroImgFirst');
+    const heroImgFinal = document.getElementById('heroImgFinal');
+    const growBtn = document.getElementById('growBtn');
+
+    const finalOverlay = document.getElementById('finalOverlay');
+    const finalHeading = document.getElementById('finalHeading');
+    const restartBtn = document.getElementById('restartBtn');
+
+    const confettiCanvas = document.getElementById('confettiCanvas');
+
+    // Setup texts and images
+    mainHeading.textContent = CONFIG.firstHeading;
+    subText.textContent = CONFIG.firstSubtext || '';
+    finalHeading.textContent = CONFIG.finalHeading || '';
+
+    const labels = Array.isArray(CONFIG.buttonLabels) && CONFIG.buttonLabels.length > 0
+      ? CONFIG.buttonLabels.slice()
+      : ['Yes'];
+
+    const total = (Number(CONFIG.totalClicksToReveal) > 0)
+      ? Math.max(1, Math.floor(CONFIG.totalClicksToReveal))
+      : labels.length;
+
+    growBtn.textContent = labels[0];
+
+    if (CONFIG.imageUrlFirst && CONFIG.imageUrlFirst.trim() !== '') {
+      heroImgFirst.src = CONFIG.imageUrlFirst;
+      heroImgFirst.style.display = '';
+      heroImgFirst.alt = CONFIG.firstHeading || '';
+    } else {
+      heroImgFirst.style.display = 'none';
+    }
+
+    if (CONFIG.imageUrlFinal && CONFIG.imageUrlFinal.trim() !== '') {
+      heroImgFinal.src = CONFIG.imageUrlFinal;
+      heroImgFinal.style.display = '';
+      heroImgFinal.alt = CONFIG.finalHeading || '';
+    } else {
+      heroImgFinal.style.display = 'none';
+    }
+
+    // Behavior
+    let clicks = 0;
+
+    growBtn.addEventListener('click', () => {
+      clicks = Math.min(total, clicks + 1);
+
+      // compute scale
+      let scale;
+      if (clicks === Number(CONFIG.specialBigClick)) {
+        scale = Number(CONFIG.specialBigScale) || 1.6;
+      } else {
+        scale = 1 + (Number(CONFIG.perClickScaleStep) || 0.08) * clicks;
+      }
+      growBtn.style.transform = `scale(${scale})`;
+      growBtn.style.boxShadow = `0 ${6 + clicks * 2}px ${12 + clicks * 6}px rgba(2,6,23,0.12)`;
+
+      // change button label to the one corresponding to this step
+      const labelIndex = Math.min(clicks, labels.length - 1);
+      growBtn.textContent = labels[labelIndex];
+
+      if (clicks >= total) {
+        growBtn.disabled = true;
+        growBtn.setAttribute('aria-pressed', 'true');
+        setTimeout(showFinal, 260);
+      }
+    });
+
+    function showFinal() {
+      // hide first view
+      const firstView = document.getElementById('firstView');
+      firstView.setAttribute('aria-hidden','true');
+      firstView.style.display = 'none';
+
+      // show final overlay
+      finalOverlay.classList.add('show');
+      finalOverlay.setAttribute('aria-hidden','false');
+
+      // hide restart button unless allowed
+      if (!CONFIG.showRestart) restartBtn.style.display = 'none';
+
+      // launch confetti
+      launchConfetti(confettiCanvas, {
+        count: Number(CONFIG.confettiCount) || 100,
+        duration: Number(CONFIG.confettiDuration) || 3000
+      });
+    }
+
+    // Optional back/reset
+    restartBtn.addEventListener('click', () => {
+      finalOverlay.classList.remove('show');
+      finalOverlay.setAttribute('aria-hidden','true');
+      document.getElementById('firstView').style.display = '';
+      document.getElementById('firstView').setAttribute('aria-hidden','false');
+      clicks = 0;
+      growBtn.disabled = false;
+      growBtn.style.transform = '';
+      growBtn.style.boxShadow = '';
+      growBtn.textContent = labels[0] || 'Click';
+    });
+
+    // Prevent accidental text selection while clicking repeatedly
+    growBtn.addEventListener('mousedown', (e) => e.preventDefault());
+
+    /*
+      Simple confetti implementation using canvas.
+      Lightweight, no external libraries.
+    */
+    function launchConfetti(canvas, opts = {}) {
+      if (!canvas) return;
+      const count = opts.count || 100;
+      const duration = opts.duration || 3000;
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      canvas.style.display = '';
+      const ctx = canvas.getContext('2d');
+      const colors = ['#ef4444','#f97316','#f59e0b','#10b981','#06b6d4','#3b82f6','#8b5cf6','#ec4899'];
+      // create particles
+      const particles = [];
+      for (let i=0;i<count;i++){
+        particles.push({
+          x: Math.random() * canvas.width,
+          y: -20 - Math.random() * canvas.height * 0.2,
+          vx: (Math.random() - 0.5) * 8,
+          vy: 2 + Math.random() * 6,
+          rot: Math.random() * Math.PI * 2,
+          vr: (Math.random() - 0.5) * 0.2,
+          size: 6 + Math.random() * 10,
+          color: colors[Math.floor(Math.random()*colors.length)],
+          ttl: duration + Math.random() * 800
+        });
+      }
+      const start = performance.now();
+
+      function frame(now) {
+        const t = now - start;
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        for (let p of particles) {
+          // simple physics
+          p.vy += 0.12; // gravity
+          p.vx *= 0.998; // slight air resistance
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += p.vr;
+          // draw as rotated rectangle
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.size/2, -p.size/2, p.size, p.size * 0.6);
+          ctx.restore();
+        }
+        // stop after duration + small buffer
+        if (t < duration + 1000) {
+          requestAnimationFrame(frame);
+        } else {
+          ctx.clearRect(0,0,canvas.width,canvas.height);
+          canvas.style.display = 'none';
+        }
+      }
+      requestAnimationFrame(frame);
+      // ensure canvas covers viewport during resize
+      const resizeHandler = () => {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      };
+      window.addEventListener('resize', resizeHandler, {passive:true});
+      // remove listener after animation finishes
+      setTimeout(() => window.removeEventListener('resize', resizeHandler), duration + 1500);
+    }
+  </script>
+</body>
+</html>
